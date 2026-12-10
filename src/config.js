@@ -21,4 +21,9 @@ export const config = {
     verifyToken: env.THREADS_WEBHOOK_VERIFY_TOKEN || '',
   },
   extensionToken: env.EXTENSION_TOKEN || '',
+  apiToken: env.API_TOKEN || '',
+  n8n: {
+    draftWebhookUrl: env.N8N_DRAFT_WEBHOOK_URL || '',
+    webhookSecret: env.N8N_WEBHOOK_SECRET || '',
+  },
 };

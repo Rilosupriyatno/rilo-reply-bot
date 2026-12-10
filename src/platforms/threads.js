@@ -2,7 +2,8 @@ import crypto from 'node:crypto';
 import { config } from '../config.js';
 import { createDraft, draftExists } from '../db.js';
 import { draftReply } from '../drafter.js';
-import { notifyDraft, registerSender } from '../approval/telegram.js';
+import { registerSender } from '../approval/actions.js';
+import { notifyDraft } from '../approval/notify.js';
 
 const API = 'https://graph.threads.com/v1.0';
 const PUBLISH_DELAY_MS = Number(process.env.THREADS_PUBLISH_DELAY_MS || 30000); // Meta menyarankan ~30 detik

@@ -41,7 +41,11 @@ npm run profile                       # membuat data/style-profile.md
 npm run try -- "bang jasa bikin aplikasi flutter berapaan?" threads_comment
 ```
 
-## Langkah 3 — Bot Telegram untuk persetujuan
+## Langkah 3 — Persetujuan draf (pilih salah satu)
+
+**Mode n8n (disarankan):** lihat bagian [Mode n8n](#mode-n8n-hybrid) di bawah.
+
+**Mode Node saja:**
 
 1. Buat bot di @BotFather, isi `TELEGRAM_BOT_TOKEN`.
 2. `npm start`, kirim `/start` ke bot, salin id yang muncul ke `TELEGRAM_OWNER_ID`, jalankan ulang.
@@ -66,21 +70,54 @@ Catatan: Meta menyarankan jeda ~30 detik antara membuat dan mem-publish balasan,
 
 Ekstensi membaca tampilan halaman karena Threads tidak punya API untuk pesan. Kalau tombol tidak muncul atau draf tidak masuk ke kotak ketik, selector di `extension/content.js` perlu disesuaikan dengan halaman Threads saat ini.
 
+## Mode n8n (hybrid)
+
+Node tetap jadi "otak gaya" (draf, contoh balasan, cek tanda tangan webhook Meta, kirim ke Threads). n8n memegang alur dan tombol Telegram, jadi alurnya bisa diubah secara visual.
+
+```
+Threads ──webhook──▶ Node (cek tanda tangan, buat draf) ──POST──▶ n8n ──▶ Telegram (Kirim / Abaikan / reply = edit)
+                                    ▲                                         │
+                                    └──── POST /api/drafts/:id/send|skip ◀────┘
+```
+
+1. Di `.env` bot, isi `API_TOKEN` (string acak panjang).
+2. Di n8n: **Import from file** → `n8n/rilo-reply-bot-workflow.json`.
+3. Buka node **Kirim draf ke Telegram** dan **Proses keputusan**, isi konstanta di baris paling atas (token bot Telegram, chat id, alamat server bot, `API_TOKEN`).
+4. Node **Telegram masuk** butuh credential Telegram API (token bot yang sama).
+5. Aktifkan workflow, salin URL **Production** dari node **Draf baru dari bot** ke `N8N_DRAFT_WEBHOOK_URL` di `.env`, lalu jalankan ulang bot. Di mode ini Node tidak menjalankan bot Telegram sendiri.
+
+Di Telegram: tekan **Kirim** atau **Abaikan**. Untuk mengedit, balas (reply) pesan draf dengan versimu; teks itu yang dikirim dan disimpan sebagai contoh baru.
+
+API untuk workflow n8n lain (semua pakai header `Authorization: Bearer <API_TOKEN>`):
+
+| Endpoint | Fungsi |
+| --- | --- |
+| `POST /api/draft` | Buat draf dari `{platform, incoming, context?, author?, target_id?}`. Balikan `{id, reply, category, needs_rilo, note}` |
+| `GET /api/drafts/:id` | Lihat draf |
+| `POST /api/drafts/:id/send` | Kirim draf, opsional `{text}` untuk versi editan |
+| `POST /api/drafts/:id/skip` | Abaikan draf |
+
+`platform` = `threads_comment`, `threads_dm`, atau `whatsapp`. Pengiriman saat ini baru tersedia untuk `threads_comment`.
+
 ## Struktur
 
 ```
 src/
-  server.js              Fastify: webhook Threads, endpoint ekstensi
+  server.js              Fastify: webhook Threads, endpoint ekstensi, API n8n
+  api.js                 API /api/* untuk n8n
   drafter.js             prompt + panggilan Claude (output JSON: reply, category, needs_rilo, note)
   claude.js              klien Anthropic (claude-opus-5-5, fallback server-side)
   db.js                  SQLite bawaan Node: contoh balasan dan draf
   importers/whatsapp.js  parser ekspor chat WhatsApp (Android & iOS) + penyamaran data
   style/retrieve.js      pencarian contoh mirip (BM25)
   style/profile.js       ringkasan gaya dari contoh
-  approval/telegram.js   persetujuan draf: Kirim / Edit / Abaikan
+  approval/actions.js    kirim / abaikan draf + simpan contoh (dipakai Telegram dan API)
+  approval/notify.js     draf baru → n8n atau Telegram
+  approval/telegram.js   persetujuan draf langsung dari Node (mode tanpa n8n)
   platforms/threads.js   webhook + kirim balasan komentar Threads
   platforms/threads-dm.js endpoint untuk ekstensi Chrome
 extension/               ekstensi Chrome (Manifest V3)
+n8n/                     workflow n8n siap impor
 test/                    `npm test`
 ```
 

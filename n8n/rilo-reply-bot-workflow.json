@@ -1,0 +1,94 @@
+{
+  "name": "Rilo reply bot - persetujuan Telegram",
+  "nodes": [
+    {
+      "id": "d801ec3f-5fdd-40d8-90be-de1598084011",
+      "name": "Draf baru dari bot",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "ddd58483-651d-496d-bd4f-11bdbf94f9af",
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "rilo-draft",
+        "responseMode": "onReceived",
+        "options": {}
+      }
+    },
+    {
+      "id": "fe6227c0-1084-41f0-941f-041a4c453775",
+      "name": "Kirim draf ke Telegram",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        260,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// ==== Konfigurasi: isi sekali ====\nconst TELEGRAM_BOT_TOKEN = 'GANTI_TOKEN_BOT_TELEGRAM';\nconst TELEGRAM_OWNER_ID = 'GANTI_CHAT_ID_KAMU';\nconst N8N_WEBHOOK_SECRET = ''; // samakan dengan N8N_WEBHOOK_SECRET di .env bot (boleh kosong)\n// =================================\n\nconst req = $input.first().json;\nif (N8N_WEBHOOK_SECRET && req.headers['x-bot-secret'] !== N8N_WEBHOOK_SECRET) {\n  throw new Error('X-Bot-Secret salah');\n}\nconst d = req.body;\nconst LABEL = { threads_comment: 'Komentar Threads', threads_dm: 'Pesan Threads', whatsapp: 'WhatsApp' };\nconst esc = (s = '') => String(s).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]);\nconst cut = (s = '', n = 700) => (s.length > n ? s.slice(0, n) + '…' : s);\nconst flags = [d.category, d.needs_rilo ? '⚠️ butuh info dari kamu' : null].filter(Boolean).join(' · ');\n\nconst text =\n  `<b>Draf #${d.draft_id}</b> · ${LABEL[d.platform] || d.platform} dari <b>${esc(d.author || '?')}</b>\\n` +\n  (d.context ? `<i>${esc(cut(d.context, 300))}</i>\\n` : '') +\n  `\\n💬 ${esc(cut(d.incoming || ''))}\\n\\n✍️ <b>Draf:</b>\\n${esc(d.draft)}\\n\\n<code>${esc(flags)}</code>` +\n  (d.note ? `\\n📝 ${esc(d.note)}` : '') +\n  `\\n\\nUntuk mengedit: balas (reply) pesan ini dengan versimu.`;\n\nawait this.helpers.httpRequest({\n  method: 'POST',\n  url: `https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage`,\n  json: true,\n  body: {\n    chat_id: TELEGRAM_OWNER_ID,\n    text,\n    parse_mode: 'HTML',\n    reply_markup: {\n      inline_keyboard: [[\n        { text: 'Kirim', callback_data: `send:${d.draft_id}` },\n        { text: 'Abaikan', callback_data: `skip:${d.draft_id}` },\n      ]],\n    },\n  },\n});\n\nreturn [{ json: { ok: true, draft_id: d.draft_id } }];\n"
+      }
+    },
+    {
+      "id": "339d2dd0-b2f3-40c0-bbff-b1882bed825d",
+      "name": "Telegram masuk",
+      "type": "n8n-nodes-base.telegramTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        240
+      ],
+      "webhookId": "0563cc12-107d-4f69-8005-8afd85152e15",
+      "parameters": {
+        "updates": [
+          "message",
+          "callback_query"
+        ],
+        "additionalFields": {}
+      }
+    },
+    {
+      "id": "9ab964a1-20a7-42db-97bc-5526581ea74b",
+      "name": "Proses keputusan",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        260,
+        240
+      ],
+      "parameters": {
+        "jsCode": "// ==== Konfigurasi: isi sekali ====\nconst TELEGRAM_BOT_TOKEN = 'GANTI_TOKEN_BOT_TELEGRAM';\nconst TELEGRAM_OWNER_ID = 'GANTI_CHAT_ID_KAMU';\nconst BOT_URL = 'https://GANTI-ALAMAT-SERVER-BOT'; // tanpa / di akhir\nconst API_TOKEN = 'GANTI_API_TOKEN'; // sama dengan API_TOKEN di .env bot\n// =================================\n\nconst tg = (method, body) =>\n  this.helpers.httpRequest({ method: 'POST', url: `https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/${method}`, json: true, body });\n\nconst bot = async (path, body = {}) => {\n  try {\n    return await this.helpers.httpRequest({\n      method: 'POST',\n      url: `${BOT_URL}${path}`,\n      headers: { Authorization: `Bearer ${API_TOKEN}` },\n      json: true,\n      body,\n      timeout: 120000, // kirim ke Threads menunggu ±30 detik\n    });\n  } catch (e) {\n    const msg = e?.response?.body?.error || e?.cause?.response?.data?.error || e.message;\n    return { ok: false, error: msg };\n  }\n};\n\nconst u = $input.first().json;\nconst chatId = TELEGRAM_OWNER_ID;\n\n// 1) Tombol Kirim / Abaikan\nif (u.callback_query) {\n  const cq = u.callback_query;\n  if (String(cq.from.id) !== String(TELEGRAM_OWNER_ID)) return [];\n  const m = /^(send|skip):(\\d+)$/.exec(cq.data || '');\n  if (!m) return [];\n  const [, action, id] = m;\n  await tg('answerCallbackQuery', { callback_query_id: cq.id, text: action === 'send' ? 'Mengirim…' : 'Diabaikan' });\n  await tg('editMessageReplyMarkup', { chat_id: cq.message.chat.id, message_id: cq.message.message_id, reply_markup: { inline_keyboard: [] } });\n  const r = await bot(`/api/drafts/${id}/${action}`);\n  const text = r.ok ? (action === 'send' ? `✅ Draf #${id} terkirim.` : `🙈 Draf #${id} diabaikan.`) : `❌ Draf #${id}: ${r.error}`;\n  await tg('sendMessage', { chat_id: chatId, text, reply_to_message_id: cq.message.message_id });\n  return [{ json: { action, id, ...r } }];\n}\n\n// 2) Balas (reply) pesan draf = kirim versi editan\nconst msg = u.message;\nif (msg?.text && msg.reply_to_message && String(msg.from.id) === String(TELEGRAM_OWNER_ID)) {\n  const m = /Draf #(\\d+)/.exec(msg.reply_to_message.text || '');\n  if (!m) return [];\n  const id = m[1];\n  const r = await bot(`/api/drafts/${id}/send`, { text: msg.text });\n  await tg('editMessageReplyMarkup', { chat_id: chatId, message_id: msg.reply_to_message.message_id, reply_markup: { inline_keyboard: [] } }).catch(() => {});\n  await tg('sendMessage', { chat_id: chatId, text: r.ok ? `✅ Versi editan draf #${id} terkirim.` : `❌ Draf #${id}: ${r.error}`, reply_to_message_id: msg.message_id });\n  return [{ json: { action: 'edit', id, ...r } }];\n}\n\nif (msg?.text === '/start') {\n  await tg('sendMessage', { chat_id: msg.chat.id, text: `Chat id kamu: ${msg.from.id}` });\n}\nreturn [];\n"
+      }
+    }
+  ],
+  "connections": {
+    "Draf baru dari bot": {
+      "main": [
+        [
+          {
+            "node": "Kirim draf ke Telegram",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Telegram masuk": {
+      "main": [
+        [
+          {
+            "node": "Proses keputusan",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "active": false
+}
