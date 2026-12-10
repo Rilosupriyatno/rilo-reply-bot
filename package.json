@@ -1,0 +1,21 @@
+{
+  "name": "rilo-reply-bot",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Bot yang membuat draf balasan WhatsApp, DM Threads, dan komentar Threads dengan gaya Rilo",
+  "engines": { "node": ">=22.13" },
+  "scripts": {
+    "start": "node src/server.js",
+    "import:wa": "node scripts/import-whatsapp.js",
+    "profile": "node scripts/build-profile.js",
+    "try": "node scripts/try-draft.js",
+    "test": "node --test test/*.test.js"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "latest",
+    "dotenv": "^16.4.5",
+    "fastify": "^5.2.0",
+    "grammy": "^1.30.0"
+  }
+}

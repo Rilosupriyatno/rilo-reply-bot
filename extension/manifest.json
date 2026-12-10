@@ -1,0 +1,17 @@
+{
+  "manifest_version": 3,
+  "name": "Draf Rilo untuk Pesan Threads",
+  "version": "0.1.0",
+  "description": "Mengisi draf balasan bergaya Rilo di kotak pesan threads.com. Rilo sendiri yang menekan Kirim.",
+  "permissions": ["storage"],
+  "optional_host_permissions": ["https://*/*", "http://localhost/*"],
+  "background": { "service_worker": "background.js" },
+  "content_scripts": [
+    {
+      "matches": ["https://www.threads.com/*", "https://www.threads.net/*"],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ],
+  "options_page": "options.html"
+}
